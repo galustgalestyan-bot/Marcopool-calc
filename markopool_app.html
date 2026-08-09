@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Markopool — Калькулятор химии для бассейна</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg: #17212b;
+            --bg2: #1e2c3a;
+            --bg3: #242f3d;
+            --accent: #2ea6ff;
+            --accent2: #62bcf9;
+            --text: #e8edf2;
+            --text2: #8fa4b8;
+            --green: #4caf50;
+            --red: #e53935;
+            --orange: #ff9800;
+            --border: #2f3f50;
+            --radius: 12px;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            padding: 0 0 40px 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* HEADER */
+        .header {
+            background: var(--bg2);
+            border-bottom: 1px solid var(--border);
+            padding: 16px;
+            text-align: center;
+            position: sticky; top: 0; z-index: 100;
+        }
+        .header h1 { font-size: 20px; font-weight: 700; color: var(--accent2); }
+        .header p { font-size: 13px; color: var(--text2); margin-top: 4px; }
+
+        /* GLOBAL VOLUME */
+        .volume-bar {
+            background: var(--bg2);
+            border-bottom: 1px solid var(--border);
+            padding: 14px 16px;
+            position: sticky; top: 61px; z-index: 99;
+            display: flex; align-items: center; gap: 12px;
+            flex-wrap: wrap;
+        }
+        .volume-bar label { font-size: 14px; color: var(--text2); white-space: nowrap; }
+        .volume-bar input {
+            flex: 1; max-width: 120px;
+            background: var(--bg3); border: 1px solid var(--border);
+            border-radius: 8px; padding: 10px 12px;
+            color: var(--text); font-size: 16px; font-weight: 600;
+            outline: none; text-align: center;
+        }
+        .volume-bar input:focus { border-color: var(--accent); }
+        .volume-bar .unit { font-size: 14px; color: var(--text2); }
+
+        /* PRODUCTS CONTAINER */
+        .products-container { padding: 16px; }
+        .category-section { margin-bottom: 28px; }
+        .category-header {
+            font-size: 18px; font-weight: 700; margin-bottom: 14px;
+            padding-left: 12px; border-left: 4px solid var(--accent);
+        }
+        .products-scroll {
+            display: flex; gap: 14px; overflow-x: auto;
+            padding-bottom: 10px; scroll-snap-type: x mandatory;
+            -webkit-overflow-scrolling: touch;
+        }
+        .products-scroll::-webkit-scrollbar { height: 4px; }
+        .products-scroll::-webkit-scrollbar-track { background: var(--bg); }
+        .products-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+        /* PRODUCT CARD */
+        .product-card {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            min-width: 285px; max-width: 320px;
+            flex-shrink: 0;
+            scroll-snap-align: start;
+            display: flex; flex-direction: column; gap: 12px;
+        }
+        .product-name { font-size: 16px; font-weight: 700; }
+        .product-desc { font-size: 13px; color: var(--text2); line-height: 1.55; }
+
+        /* COMPATIBILITY */
+        .compat-section { margin-top: 4px; }
+        .compat-title {
+            font-size: 11px; font-weight: 700; color: var(--text2);
+            margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        .compat-tag {
+            display: inline-block; font-size: 11px; font-weight: 600;
+            padding: 3px 8px; border-radius: 6px; margin: 2px 4px 2px 0;
+            line-height: 1.4;
+        }
+        .compat-ok { background: rgba(76, 175, 80, 0.15); color: var(--green); }
+        .compat-no { background: rgba(229, 57, 53, 0.15); color: var(--red); }
+        .compat-warn { background: rgba(255, 152, 0, 0.15); color: var(--orange); }
+
+        /* DOSAGE SECTION */
+        .dosage-section {
+            background: var(--bg3); border-radius: 10px; padding: 12px;
+            margin-top: auto;
+        }
+        .dosage-label { font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+        .dosage-info { font-size: 11px; color: var(--text2); margin-top: 6px; font-style: italic; }
+        .dosage-value {
+            font-size: 22px; font-weight: 700; color: var(--accent2);
+        }
+        .dosage-unit { font-size: 14px; color: var(--text2); font-weight: 400; }
+
+        /* FOOTER */
+        .footer {
+            text-align: center; padding: 20px 16px;
+            font-size: 12px; color: var(--text2); opacity: 0.7;
+            line-height: 1.6;
+        }
+
+        @media (max-width: 600px) {
+            .product-card { min-width: 265px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>Markopool Chemical</h1>
+    <p>Калькулятор дозировки препаратов для бассейна</p>
+</div>
+
+<div class="volume-bar">
+    <label>Объём воды:</label>
+    <input type="number" id="poolVolume" value="20" min="1" max="9999" oninput="calculateAll()" />
+    <span class="unit">м³</span>
+</div>
+
+<div class="products-container" id="productsContainer"></div>
+
+<div class="footer">
+    Данные основаны на рекомендациях markopoolchem.ru<br>
+    Всегда следуйте инструкции на упаковке препарата.<br>
+    Дозировки указаны для текущей (регулярной) обработки.
+</div>
+
+<script>
+// Telegram Web App init
+if (window.Telegram && window.Telegram.WebApp) {
+    Telegram.WebApp.ready();
+    Telegram.WebApp.expand();
+}
+
+// ===== PRODUCT DATA =====
+const categories = [
+    {
+        name: 'Регулирование pH',
+        products: [
+            {
+                name: 'Экви-минус (гранулы)',
+                desc: 'Быстрорастворимые гранулы для понижения уровня pH воды. Применяется при pH выше 7.6. Предотвращает помутнение воды, образование известковых отложений и раздражение кожи.',
+                dosage: { per10: 100, unit: 'г', note: 'для понижения pH на 0.1 единицы' },
+                compat: {
+                    ok: ['Хлоритэкс', 'Лонгафор', 'Эмовекс', 'Альгитинн'],
+                    warn: ['Экви-плюс — не применять одновременно']
+                }
+            },
+            {
+                name: 'Экви-плюс (гранулы)',
+                desc: 'Гранулированное средство для повышения уровня pH воды. Применяется при pH ниже 7.2. Низкий pH вызывает коррозию оборудования и раздражение слизистых оболочек.',
+                dosage: { per10: 100, unit: 'г', note: 'для повышения pH на 0.1 единицы' },
+                compat: {
+                    ok: ['Хлоритэкс', 'Лонгафор', 'Эмовекс', 'Альгитинн'],
+                    warn: ['Экви-минус — не применять одновременно']
+                }
+            },
+            {
+                name: 'Экви-минус (жидкий)',
+                desc: 'Жидкое средство для понижения pH. Удобно для автоматических дозирующих станций. Действует быстрее гранул, равномерно распределяется в воде.',
+                dosage: { per10: 100, unit: 'мл', note: 'для понижения pH на 0.1 единицы' },
+                compat: {
+                    ok: ['Хлоритэкс', 'Лонгафор', 'Эмовекс', 'Альгитинн'],
+                    warn: ['Экви-плюс — не применять одновременно']
+                }
+            }
+        ]
+    },
+    {
+        name: 'Дезинфекция (Хлор)',
+        products: [
+            {
+                name: 'Хлоритэкс (гранулы)',
+                desc: 'Быстрорастворимый хлорсодержащий препарат для ударной и текущей дезинфекции воды. Быстро уничтожает бактерии, вирусы и органические загрязнения. Содержание активного хлора — 56%.',
+                dosage: { per10: 20, unit: 'г', note: 'текущая обработка; ударная — 100 г на 10 м³' },
+                compat: {
+                    ok: ['Экви-минус', 'Экви-плюс', 'Альгитинн', 'Эквиталл'],
+                    no: ['Мастер-пул — НЕСОВМЕСТИМ!', 'Окситест — НЕСОВМЕСТИМ!']
+                }
+            },
+            {
+                name: 'Лонгафор (таблетки 200 г)',
+                desc: 'Медленнорастворимые хлорные таблетки для длительной дезинфекции (1–2 недели). Помещаются в скиммер или плавающий дозатор. Обеспечивают стабильный уровень хлора.',
+                dosage: { per10: 0.33, unit: 'таб.', note: '1 таблетка на 30 м³ на 1–2 недели', isTab: true },
+                compat: {
+                    ok: ['Экви-минус', 'Экви-плюс', 'Альгитинн', 'Эквиталл'],
+                    no: ['Мастер-пул — НЕСОВМЕСТИМ!', 'Окситест — НЕСОВМЕСТИМ!']
+                }
+            },
+            {
+                name: 'Эмовекс (жидкий хлор)',
+                desc: 'Жидкий хлорсодержащий препарат (гипохлорит натрия). Идеален для автоматических станций дозирования. Не образует осадка, быстро действует. Активный хлор — 12–15%.',
+                dosage: { per10: 60, unit: 'мл', note: 'текущая обработка; ударная — 200 мл на 10 м³' },
+                compat: {
+                    ok: ['Экви-минус', 'Экви-плюс', 'Альгитинн', 'Эквиталл'],
+                    no: ['Мастер-пул — НЕСОВМЕСТИМ!', 'Окситест — НЕСОВМЕСТИМ!']
+                }
+            }
+        ]
+    },
+    {
+        name: 'Борьба с водорослями',
+        products: [
+            {
+                name: 'Альгитинн',
+                desc: 'Непенящийся альгицид для уничтожения и профилактики роста водорослей. Предотвращает позеленение воды и скользкий налёт на стенках. Не содержит хлора, не влияет на pH.',
+                dosage: { per10: 40, unit: 'мл', note: 'еженедельная профилактика' },
+                compat: {
+                    ok: ['Хлоритэкс', 'Лонгафор', 'Эмовекс', 'Экви-минус', 'Экви-плюс', 'Эквиталл'],
+                    warn: ['Мастер-пул — дублирование функций, совместно не требуется']
+                }
+            },
+            {
+                name: 'Альгитинн (ударная доза)',
+                desc: 'Тот же препарат Альгитинн, но в повышенной концентрации для шоковой обработки при сильном цветении воды. Применяется при видимом позеленении или после длительного простоя бассейна.',
+                dosage: { per10: 150, unit: 'мл', note: 'шоковая обработка (однократно)' },
+                compat: {
+                    ok: ['Хлоритэкс', 'Лонгафор', 'Эмовекс', 'Эквиталл'],
+                    warn: ['После шоковой обработки — не купаться 12 часов']
+                }
+            }
+        ]
+    },
+    {
+        name: 'Комплексные средства',
+        products: [
+            {
+                name: 'Мастер-пул (4 в 1)',
+                desc: 'Универсальное бесхлорное средство: дезинфекция, предотвращение водорослей, коагуляция и поддержание pH. Идеален для небольших бассейнов и тех, кто не хочет использовать хлор. Заменяет несколько препаратов одновременно.',
+                dosage: { per10: 28, unit: 'мл', note: 'еженедельная обработка; первичная — 50 мл на 10 м³' },
+                compat: {
+                    no: ['Хлоритэкс — НЕСОВМЕСТИМ!', 'Лонгафор — НЕСОВМЕСТИМ!', 'Эмовекс — НЕСОВМЕСТИМ!', 'Окситест — НЕСОВМЕСТИМ!'],
+                    warn: ['Альгитинн — не нужен (функция включена)', 'Эквиталл — не нужен (функция включена)']
+                }
+            }
+        ]
+    },
+    {
+        name: 'Активный кислород',
+        products: [
+            {
+                name: 'Окситест (порошок)',
+                desc: 'Бесхлорное дезинфицирующее средство на основе активного кислорода. Мягко действует, не имеет запаха хлора, не раздражает кожу. Подходит для людей с чувствительной кожей и аллергией на хлор.',
+                dosage: { per10: 100, unit: 'г', note: 'еженедельная обработка; ударная — 200 г на 10 м³' },
+                compat: {
+                    ok: ['Альгитинн', 'Экви-минус', 'Экви-плюс', 'Эквиталл'],
+                    no: ['Хлоритэкс — НЕСОВМЕСТИМ!', 'Лонгафор — НЕСОВМЕСТИМ!', 'Эмовекс — НЕСОВМЕСТИМ!', 'Мастер-пул — НЕСОВМЕСТИМ!']
+                }
+            }
+        ]
+    },
+    {
+        name: 'Коагуляция (осветление воды)',
+        products: [
+            {
+                name: 'Эквиталл (жидкий коагулянт)',
+                desc: 'Средство для осветления мутной воды. Связывает мельчайшие частицы в хлопья, которые задерживаются фильтром. Применяется при помутнении воды после купания или дождя.',
+                dosage: { per10: 15, unit: 'мл', note: 'текущая обработка; при сильном помутнении — 30 мл на 10 м³' },
+                compat: {
+                    ok: ['Хлоритэкс', 'Лонгафор', 'Эмовекс', 'Альгитинн', 'Окситест', 'Экви-минус', 'Экви-плюс'],
+                    warn: ['Мастер-пул — не нужен (функция включена)']
+                }
+            },
+            {
+                name: 'Эквиталл (таблетки)',
+                desc: 'Таблетированная форма коагулянта. Помещается в скиммер, медленно растворяется и непрерывно осветляет воду. Удобна для постоянного поддержания прозрачности без ежедневного внесения.',
+                dosage: { per10: 0.5, unit: 'таб.', note: '1 таблетка на 20 м³ в скиммер (на 1–2 недели)', isTab: true },
+                compat: {
+                    ok: ['Хлоритэкс', 'Лонгафор', 'Эмовекс', 'Альгитинн', 'Окситест'],
+                    warn: ['Мастер-пул — не нужен (функция включена)']
+                }
+            }
+        ]
+    }
+];
+
+// ===== RENDER =====
+function renderAll() {
+    const container = document.getElementById('productsContainer');
+    container.innerHTML = categories.map(cat => `
+        <div class="category-section">
+            <div class="category-header">${cat.name}</div>
+            <div class="products-scroll">
+                ${cat.products.map((p, i) => renderCard(p, slugify(cat.name) + '_' + i)).join('')}
+            </div>
+        </div>
+    `).join('');
+}
+
+function renderCard(product, id) {
+    const compatHtml = renderCompat(product.compat);
+    return `
+        <div class="product-card">
+            <div class="product-name">${product.name}</div>
+            <div class="product-desc">${product.desc}</div>
+            <div class="compat-section">
+                <div class="compat-title">Совместимость</div>
+                ${compatHtml}
+            </div>
+            <div class="dosage-section">
+                <div class="dosage-label">Дозировка для вашего бассейна:</div>
+                <div class="dosage-value" id="dose_${id}">—</div>
+                <div class="dosage-info">${product.dosage.note}</div>
+            </div>
+        </div>
+    `;
+}
+
+function renderCompat(compat) {
+    let html = '';
+    if (compat.ok && compat.ok.length) {
+        html += compat.ok.map(c => `<span class="compat-tag compat-ok">✓ ${c}</span>`).join('');
+    }
+    if (compat.no && compat.no.length) {
+        html += compat.no.map(c => `<span class="compat-tag compat-no">✗ ${c}</span>`).join('');
+    }
+    if (compat.warn && compat.warn.length) {
+        html += compat.warn.map(c => `<span class="compat-tag compat-warn">⚠ ${c}</span>`).join('');
+    }
+    return html;
+}
+
+function slugify(str) {
+    return str.replace(/[^a-zA-Zа-яА-Я0-9]/g, '_').substring(0, 20);
+}
+
+// ===== CALCULATOR =====
+function calculateAll() {
+    const volume = parseFloat(document.getElementById('poolVolume').value) || 0;
+    const factor = volume / 10;
+
+    categories.forEach((cat) => {
+        cat.products.forEach((p, pi) => {
+            const id = 'dose_' + slugify(cat.name) + '_' + pi;
+            const el = document.getElementById(id);
+            if (!el) return;
+            const raw = p.dosage.per10 * factor;
+            if (p.dosage.isTab) {
+                el.innerHTML = raw.toFixed(1) + ' <span class="dosage-unit">' + p.dosage.unit + '</span>';
+            } else {
+                el.innerHTML = Math.round(raw) + ' <span class="dosage-unit">' + p.dosage.unit + '</span>';
+            }
+        });
+    });
+}
+
+// ===== INIT =====
+renderAll();
+calculateAll();
+</script>
+</body>
+</html>
